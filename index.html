@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>QR Reader</title>
+
+  <!-- PWA / ホーム画面対応 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="QR Reader">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface2: #f5f5f7;
+      --border: rgba(0,0,0,0.08);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #aeaeb2;
+      --accent: #0071e3;
+      --accent-hover: #0077ed;
+      --accent-light: rgba(0,113,227,0.08);
+      --success: #30d158;
+      --success-bg: rgba(48,209,88,0.1);
+      --danger: #ff3b30;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+      --shadow-md: 0 4px 16px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.04);
+      --shadow-lg: 0 12px 40px rgba(0,0,0,0.12), 0 4px 12px rgba(0,0,0,0.06);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --surface: #1c1c1e;
+        --surface2: #2c2c2e;
+        --border: rgba(255,255,255,0.1);
+        --text-primary: #f5f5f7;
+        --text-secondary: #98989f;
+        --text-tertiary: #48484a;
+        --accent: #0a84ff;
+        --accent-hover: #409cff;
+        --accent-light: rgba(10,132,255,0.12);
+        --success: #30d158;
+        --success-bg: rgba(48,209,88,0.12);
+        --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+        --shadow-md: 0 4px 16px rgba(0,0,0,0.3);
+        --shadow-lg: 0 12px 40px rgba(0,0,0,0.5);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 20px 24px 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .app-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .app-icon svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      color: var(--text-primary);
+    }
+
+    /* ── Main ── */
+    main {
+      flex: 1;
+      padding: 20px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 480px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 7px 0;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font);
+      font-size: 14px;
+      font-weight: 500;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      letter-spacing: -0.1px;
+    }
+
+    .tab.active {
+      background: var(--surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+      font-weight: 600;
+    }
+
+    /* ── Camera Panel ── */
+    .panel {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel.active { display: flex; }
+
+    .camera-wrap {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      background: var(--surface2);
+      box-shadow: var(--shadow-md);
+    }
+
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #canvas { display: none; }
+
+    .scan-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .finder {
+      width: 65%;
+      aspect-ratio: 1;
+      position: relative;
+    }
+
+    .finder::before, .finder::after,
+    .corner-br, .corner-bl {
+      content: '';
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: #fff;
+      border-style: solid;
+      border-radius: 4px;
+    }
+    .finder::before  { top: 0;    left: 0;  border-width: 3px 0 0 3px; }
+    .finder::after   { top: 0;    right: 0; border-width: 3px 3px 0 0; }
+    .corner-br       { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
+    .corner-bl       { bottom: 0; left: 0;  border-width: 0 0 3px 3px; }
+
+    .scan-line {
+      position: absolute;
+      left: 12px; right: 12px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      border-radius: 2px;
+      animation: scanMove 2s ease-in-out infinite;
+      opacity: 0;
+    }
+    .scanning .scan-line { opacity: 1; }
+
+    @keyframes scanMove {
+      0%   { top: 12px; }
+      50%  { top: calc(100% - 14px); }
+      100% { top: 12px; }
+    }
+
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--text-tertiary);
+    }
+    .camera-placeholder svg { width: 44px; height: 44px; opacity: 0.4; }
+    .camera-placeholder p { font-size: 14px; font-weight: 500; }
+
+    .detected-badge {
+      position: absolute;
+      top: 12px; right: 12px;
+      background: var(--success);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+      opacity: 0;
+      transform: scale(0.8);
+      transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1);
+      letter-spacing: 0.1px;
+    }
+    .detected-badge.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* ── Camera Button ── */
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-md);
+      font-family: var(--font);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      letter-spacing: -0.2px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary.stop {
+      background: var(--surface);
+      color: var(--danger);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ── Image Panel ── */
+    .upload-zone {
+      aspect-ratio: 16/10;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: var(--surface);
+      color: var(--text-secondary);
+      position: relative;
+      overflow: hidden;
+    }
+    .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+    .upload-zone svg { width: 36px; height: 36px; opacity: 0.6; }
+    .upload-zone p { font-size: 15px; font-weight: 500; }
+    .upload-zone small { font-size: 13px; color: var(--text-tertiary); }
+    #file-input { display: none; }
+
+    #preview-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    /* ── Result Card ── */
+    .result-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-md);
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      animation: slideUp 0.3s cubic-bezier(0.34,1.2,0.64,1);
+    }
+    .result-card.show { display: flex; }
+
+    @keyframes slideUp {
+      from { transform: translateY(12px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+
+    .result-label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--success);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .result-label .dot {
+      width: 7px; height: 7px;
+      background: var(--success);
+      border-radius: 50%;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .result-text {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-primary);
+      word-break: break-all;
+      line-height: 1.5;
+      letter-spacing: -0.1px;
+    }
+
+    .result-text a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .result-text a:hover { text-decoration: underline; }
+
+    .result-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn-action {
+      flex: 1;
+      padding: 11px;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-family: var(--font);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-action:active { transform: scale(0.97); }
+
+    .btn-copy {
+      background: var(--accent-light);
+      color: var(--accent);
+    }
+    .btn-copy:hover { background: var(--accent); color: #fff; }
+
+    .btn-open {
+      background: var(--surface2);
+      color: var(--text-primary);
+    }
+    .btn-open:hover { background: var(--border); }
+
+    .btn-action svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+    /* ── History ── */
+    .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .history-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .btn-clear {
+      border: none;
+      background: none;
+      color: var(--accent);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 0;
+    }
+    .btn-clear:hover { opacity: 0.7; }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .history-item {
+      background: var(--surface);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: var(--shadow-sm);
+    }
+    .history-item:hover { background: var(--accent-light); }
+    .history-item:active { transform: scale(0.99); }
+
+    .history-icon {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      background: var(--accent-light);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .history-icon svg { width: 16px; height: 16px; }
+
+    .history-content { flex: 1; min-width: 0; }
+    .history-text {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-time {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    .empty-history {
+      text-align: center;
+      padding: 32px 0;
+      color: var(--text-tertiary);
+      font-size: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--text-primary);
+      color: var(--bg);
+      font-size: 14px;
+      font-weight: 500;
+      padding: 10px 20px;
+      border-radius: 20px;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 100;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="app-icon">
+    <svg viewBox="0 0 20 20">
+      <rect x="2" y="2" width="7" height="7" rx="1.5"/>
+      <rect x="11" y="2" width="7" height="7" rx="1.5"/>
+      <rect x="2" y="11" width="7" height="7" rx="1.5"/>
+      <rect x="13" y="13" width="2" height="2"/>
+      <rect x="16" y="13" width="2" height="2"/>
+      <rect x="13" y="16" width="2" height="2"/>
+      <rect x="16" y="16" width="2" height="2"/>
+    </svg>
+  </div>
+  <h1>QR Reader</h1>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('camera')">カメラ</button>
+    <button class="tab" onclick="switchTab('image')">画像</button>
+    <button class="tab" onclick="switchTab('history')">履歴</button>
+  </div>
+
+  <!-- Camera Panel -->
+  <div class="panel active" id="panel-camera">
+    <div class="camera-wrap" id="camera-wrap">
+      <video id="video" playsinline autoplay muted></video>
+      <canvas id="canvas"></canvas>
+      <div class="camera-placeholder" id="camera-ph">
+        <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="4" y="10" width="36" height="28" rx="4"/>
+          <circle cx="22" cy="24" r="8"/>
+          <circle cx="22" cy="24" r="3"/>
+          <path d="M15 10l2-4h10l2 4"/>
+        </svg>
+        <p>カメラを起動</p>
+      </div>
+      <div class="scan-overlay">
+        <div class="finder" id="finder">
+          <div class="corner-br"></div>
+          <div class="corner-bl"></div>
+          <div class="scan-line"></div>
+        </div>
+      </div>
+      <div class="detected-badge" id="det-badge">検出</div>
+    </div>
+    <button class="btn-primary" id="cam-btn" onclick="toggleCamera()">カメラを起動</button>
+    <div class="result-card" id="cam-result">
+      <div class="result-label"><div class="dot"></div>読み取り完了</div>
+      <div class="result-text" id="cam-text"></div>
+      <div class="result-actions">
+        <button class="btn-action btn-copy" onclick="copyResult('cam')">
+          <svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="8" height="9" rx="1.5"/><path d="M3 11H2.5A1.5 1.5 0 011 9.5v-7A1.5 1.5 0 012.5 1h7A1.5 1.5 0 0111 2.5V3"/></svg>
+          コピー
+        </button>
+        <button class="btn-action btn-open" id="cam-open" onclick="openResult('cam')" style="display:none">
+          <svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 2H2.5A1.5 1.5 0 001 3.5v9A1.5 1.5 0 002.5 14h9A1.5 1.5 0 0013 12.5V9M9 1h5m0 0v5m0-5L7 9"/></svg>
+          開く
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Panel -->
+  <div class="panel" id="panel-image">
+    <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <img id="preview-img" alt="preview" />
+      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.5" id="upload-icon">
+        <path d="M18 24V12M13 17l5-5 5 5"/>
+        <rect x="4" y="4" width="28" height="28" rx="6"/>
+      </svg>
+      <p id="upload-label">画像を選択またはドロップ</p>
+      <small>PNG / JPG / GIF / WebP</small>
+      <input type="file" id="file-input" accept="image/*" onchange="handleFile(this.files[0])"/>
+    </div>
+    <div class="result-card" id="img-result">
+      <div class="result-label"><div class="dot"></div>読み取り完了</div>
+      <div class="result-text" id="img-text"></div>
+      <div class="result-actions">
+        <button class="btn-action btn-copy" onclick="copyResult('img')">
+          <svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="8" height="9" rx="1.5"/><path d="M3 11H2.5A1.5 1.5 0 011 9.5v-7A1.5 1.5 0 012.5 1h7A1.5 1.5 0 0111 2.5V3"/></svg>
+          コピー
+        </button>
+        <button class="btn-action btn-open" id="img-open" onclick="openResult('img')" style="display:none">
+          <svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 2H2.5A1.5 1.5 0 001 3.5v9A1.5 1.5 0 002.5 14h9A1.5 1.5 0 0013 12.5V9M9 1h5m0 0v5m0-5L7 9"/></svg>
+          開く
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Panel -->
+  <div class="panel" id="panel-history">
+    <div class="history-header">
+      <span class="history-title">スキャン履歴</span>
+      <button class="btn-clear" onclick="clearHistory()">すべて削除</button>
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  /* ── State ── */
+  let stream = null, rafId = null, scanning = false;
+  let results = { cam: '', img: '' };
+  let history = JSON.parse(localStorage.getItem('qr_history') || '[]');
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+
+  /* ── Tabs ── */
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t,i) => {
+      t.classList.toggle('active', ['camera','image','history'][i] === name);
+    });
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('panel-' + name).classList.add('active');
+    if (name === 'history') renderHistory();
+  }
+
+  /* ── Camera ── */
+  async function toggleCamera() {
+    if (stream) { stopCamera(); return; }
+    const btn = document.getElementById('cam-btn');
+    btn.textContent = '起動中…';
+    btn.disabled = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } }
+      });
+      video.srcObject = stream;
+      await video.play();
+      document.getElementById('camera-ph').style.display = 'none';
+      document.getElementById('finder').classList.add('scanning');
+      btn.textContent = '停止';
+      btn.classList.add('stop');
+      btn.disabled = false;
+      scanning = true;
+      requestAnimationFrame(tick);
+    } catch(e) {
+      btn.textContent = 'カメラを起動';
+      btn.disabled = false;
+      showToast('カメラへのアクセスを許可してください');
+    }
+  }
+
+  function stopCamera() {
+    scanning = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    video.srcObject = null;
+    document.getElementById('camera-ph').style.display = 'flex';
+    document.getElementById('finder').classList.remove('scanning');
+    const btn = document.getElementById('cam-btn');
+    btn.textContent = 'カメラを起動';
+    btn.classList.remove('stop');
+  }
+
+  let lastDetected = '';
+  function tick() {
+    if (!scanning) return;
+    rafId = requestAnimationFrame(tick);
+    if (video.readyState < 2) return;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    if (code && code.data !== lastDetected) {
+      lastDetected = code.data;
+      results.cam = code.data;
+      showCamResult(code.data);
+      addToHistory(code.data);
+      flashDetected();
+    }
+  }
+
+  function flashDetected() {
+    const badge = document.getElementById('det-badge');
+    badge.classList.add('show');
+    setTimeout(() => badge.classList.remove('show'), 1500);
+  }
+
+  function showCamResult(text) {
+    const card = document.getElementById('cam-result');
+    const el = document.getElementById('cam-text');
+    const openBtn = document.getElementById('cam-open');
+    el.innerHTML = isURL(text) ? `<a href="${text}" target="_blank" rel="noopener">${text}</a>` : escHtml(text);
+    openBtn.style.display = isURL(text) ? '' : 'none';
+    card.classList.add('show');
+  }
+
+  /* ── Image ── */
+  const dropZone = document.getElementById('drop-zone');
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) handleFile(file);
+  });
+
+  function handleFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(data.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
+        // Show preview
+        const prev = document.getElementById('preview-img');
+        prev.src = e.target.result;
+        prev.style.display = 'block';
+        document.getElementById('upload-icon').style.display = 'none';
+        document.getElementById('upload-label').textContent = file.name;
+        if (code) {
+          results.img = code.data;
+          showImgResult(code.data);
+          addToHistory(code.data);
+        } else {
+          showToast('QRコードが見つかりませんでした');
+          document.getElementById('img-result').classList.remove('show');
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function showImgResult(text) {
+    const card = document.getElementById('img-result');
+    const el = document.getElementById('img-text');
+    const openBtn = document.getElementById('img-open');
+    el.innerHTML = isURL(text) ? `<a href="${text}" target="_blank" rel="noopener">${text}</a>` : escHtml(text);
+    openBtn.style.display = isURL(text) ? '' : 'none';
+    card.classList.add('show');
+  }
+
+  /* ── Actions ── */
+  function copyResult(src) {
+    const text = results[src];
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => showToast('コピーしました')).catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      showToast('コピーしました');
+    });
+  }
+
+  function openResult(src) {
+    const text = results[src];
+    if (isURL(text)) window.open(text, '_blank', 'noopener');
+  }
+
+  /* ── History ── */
+  function addToHistory(text) {
+    const item = { text, time: new Date().toISOString() };
+    history = [item, ...history.filter(h => h.text !== text)].slice(0, 50);
+    localStorage.setItem('qr_history', JSON.stringify(history));
+  }
+
+  function renderHistory() {
+    const list = document.getElementById('history-list');
+    if (!history.length) {
+      list.innerHTML = '<div class="empty-history">スキャン履歴がありません</div>';
+      return;
+    }
+    list.innerHTML = history.map((item, i) => `
+      <div class="history-item" onclick="copyHistoryItem(${i})">
+        <div class="history-icon">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+            ${isURL(item.text)
+              ? '<path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h10a1 1 0 001-1V9M9 1h6m0 0v6m0-6L7 9"/>'
+              : '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="2" height="2"/><rect x="12" y="9" width="2" height="2"/><rect x="9" y="12" width="2" height="2"/><rect x="12" y="12" width="2" height="2"/>'
+            }
+          </svg>
+        </div>
+        <div class="history-content">
+          <div class="history-text">${escHtml(item.text)}</div>
+          <div class="history-time">${formatTime(item.time)}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function copyHistoryItem(i) {
+    const text = history[i].text;
+    navigator.clipboard.writeText(text).then(() => showToast('コピーしました')).catch(() => {});
+  }
+
+  function clearHistory() {
+    if (!history.length) return;
+    history = [];
+    localStorage.removeItem('qr_history');
+    renderHistory();
+    showToast('履歴を削除しました');
+  }
+
+  /* ── Utils ── */
+  function isURL(s) {
+    try { return ['http:', 'https:', 'ftp:'].includes(new URL(s).protocol); } catch { return false; }
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function formatTime(iso) {
+    const d = new Date(iso), now = new Date();
+    const diff = (now - d) / 1000;
+    if (diff < 60) return 'たった今';
+    if (diff < 3600) return `${Math.floor(diff/60)}分前`;
+    if (diff < 86400) return `${Math.floor(diff/3600)}時間前`;
+    return d.toLocaleDateString('ja-JP', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+  }
+
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+</script>
+</body>
+</html>
